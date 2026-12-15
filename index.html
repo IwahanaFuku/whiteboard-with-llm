@@ -1,0 +1,400 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Whiteboard with LLM (Excalidraw)</title>
+<style>
+  html, body, #root { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; }
+</style>
+<script src="vendor/react.production.min.js"></script>
+<script src="vendor/react-dom.production.min.js"></script>
+<script src="vendor/excalidraw.production.min.js"></script>
+<script>
+  // MathJax (TeX -> SVG) for formula elements (Issue #122, round 5).
+  // Loaded locally so the board does not depend on a CDN for formulas.
+  // typeset:false stops automatic page typesetting; formulas are rendered
+  // on demand through window.__wbAddFormula.
+  window.MathJax = { startup: { typeset: false } };
+</script>
+<script src="tex-svg.js"></script>
+</head>
+<body>
+<div id="wb-boot" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font:16px sans-serif;color:#666;background:#fff;z-index:5;">ホワイトボードを読み込み中…</div>
+<script>
+  // Boot diagnostics (round 16): if a library fails to load or the app
+  // dies before mounting, show the reason here instead of a white page.
+  window.addEventListener("error", function (e) {
+    var el = document.getElementById("wb-boot");
+    if (!el || !el.parentNode) return;
+    var what = (e.target && e.target.src) ? ("読み込めませんでした: " + e.target.src) : (e.message || "script error");
+    el.textContent = "読み込みで止まりました: " + what;
+    el.style.color = "#c00";
+  }, true);
+</script>
+<div id="root"></div>
+<script>
+  // Minimal full-screen Excalidraw. Scene is exposed on window for later
+  // bridge experiments (partner read/write of elements).
+  window.__wbApi = null;
+  window.__wbFormulas = [];
+
+  // Render one TeX formula to a standalone SVG string via MathJax.
+  // Prefers the direct tex2svg call; falls back to typesetting a hidden
+  // holder element and harvesting its <svg>.
+  function renderFormulaSvg(tex) {
+    function harvest(svg) {
+      if (!svg) throw new Error("formula: no svg produced");
+      var wEx = parseFloat(svg.getAttribute("width"));
+      var hEx = parseFloat(svg.getAttribute("height"));
+      if (!(wEx > 0) || !(hEx > 0)) throw new Error("formula: bad svg size");
+      return { svg: svg, wEx: wEx, hEx: hEx };
+    }
+    if (typeof MathJax.tex2svg === "function") {
+      return Promise.resolve(harvest(MathJax.tex2svg(tex, { display: true }).querySelector("svg")));
+    }
+    var holder = document.createElement("div");
+    holder.style.cssText = "position:absolute;left:-99999px;top:0;visibility:hidden;";
+    holder.textContent = "$$" + tex + "$$";
+    document.body.appendChild(holder);
+    return MathJax.typesetPromise([holder]).then(function () {
+      var out = harvest(holder.querySelector("svg"));
+      document.body.removeChild(holder);
+      return out;
+    });
+  }
+
+  // Add a formula to the board as an SVG image element. The TeX source is
+  // kept on the element's customData (and in window.__wbFormulas) so the
+  // formula stays editable-by-source: read the scene back, take
+  // customData.tex, re-render with new source.
+  window.__wbAddFormula = function (tex, x, y, scale) {
+    scale = scale || 30; // scene px per ex
+    return MathJax.startup.promise.then(function () {
+      return renderFormulaSvg(tex);
+    }).then(function (r) {
+      var w = Math.round(r.wEx * scale);
+      var h = Math.round(r.hEx * scale);
+      r.svg.setAttribute("width", w);
+      r.svg.setAttribute("height", h);
+      var str = new XMLSerializer().serializeToString(r.svg);
+      str = str.split("currentColor").join("#1e1e1e");
+      var dataURL = "data:image/svg+xml;base64," + btoa(unescape(encodeURIComponent(str)));
+      var api = window.__wbApi;
+      if (!api) throw new Error("formula: no excalidraw api");
+      var fileId = "formula-" + Date.now() + "-" + Math.floor(Math.random() * 1e6);
+      api.addFiles([{ id: fileId, dataURL: dataURL, mimeType: "image/svg+xml", created: Date.now() }]);
+      var els = ExcalidrawLib.convertToExcalidrawElements([
+        { type: "image", x: x, y: y, width: w, height: h, fileId: fileId,
+          status: "saved", angle: 0, strokeColor: "transparent", backgroundColor: "transparent" }
+      ]);
+      els[0].customData = { kind: "formula", tex: tex };
+      api.updateScene({ elements: api.getSceneElements().concat(els) });
+      var rec = { tex: tex, x: x, y: y, w: w, h: h, cx: x + w / 2, cy: y + h / 2 };
+      window.__wbFormulas.push(rec);
+      return rec;
+    });
+  };
+
+  // ------------------------------------------------------------------
+  // Bidirectional partner channel (Issue #122, round 13).
+  // The page reports its scene to the server on its own (debounced
+  // onChange) and polls the server for partner commands, so the partner
+  // can read and write the board through serve.js alone.
+  //
+  // Commands (JSON, posted by the partner to POST /__wb/cmd):
+  //   {type:"addElements", elements:[<excalidraw skeleton>, ...]}
+  //   {type:"addText", text, x, y, fontSize?, strokeColor?}
+  //   {type:"addFormula", tex, x, y, scale?}
+  //   {type:"addImage", imageId, x, y, width?, height?}
+  //        imageId is issued by POST /__wb/image (round 14); the page
+  //        fetches the bytes from GET /__wb/image/<id>. If only width (or
+  //        only height) is given, the other side follows the aspect
+  //        ratio; with neither, the natural size is used.
+  //   {type:"deleteElements", ids:[<element id>, ...]}
+  //   {type:"exportPng"}        -> PNG is POSTed to /__wb/png
+  //   {type:"reportScene"}      -> forces an immediate scene report
+  // ------------------------------------------------------------------
+  window.__wbChannel = { lastSig: "", lastVpSig: "", reportTimer: null, pollStarted: false };
+
+  // Round 19: the visible region in scene coordinates. Excalidraw keeps
+  // scroll in scene units, so the viewport's left/top edge is -scroll and
+  // its size is the canvas size divided by zoom.
+  function wbViewportOf(app) {
+    var zoom = app.zoom && app.zoom.value ? app.zoom.value : 1;
+    var w = app.width || 0, h = app.height || 0;
+    if (!w || !h) return null;
+    return { x: -app.scrollX, y: -app.scrollY, w: w / zoom, h: h / zoom, zoom: zoom };
+  }
+  window.__wbViewportOf = wbViewportOf;
+
+  function wbSceneSignature(elements) {
+    var sig = elements.length + "|";
+    for (var i = 0; i < elements.length; i++) sig += elements[i].id + ":" + elements[i].version + ",";
+    return sig;
+  }
+
+  window.__wbReportScene = function () {
+    var api = window.__wbApi;
+    if (!api) return Promise.resolve(false);
+    var elements = api.getSceneElements();
+    var app = api.getAppState();
+    var payload = {
+      elements: elements,
+      appState: {
+        viewBackgroundColor: app.viewBackgroundColor,
+        scrollX: app.scrollX, scrollY: app.scrollY,
+        zoom: app.zoom && app.zoom.value ? app.zoom.value : 1
+      },
+      files: api.getFiles(),
+      viewport: wbViewportOf(app)
+    };
+    return fetch("/__wb/scene", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload)
+    }).then(function () {
+      window.__wbChannel.lastSig = wbSceneSignature(elements);
+      var vp = payload.viewport;
+      window.__wbChannel.lastVpSig = vp ? [vp.x | 0, vp.y | 0, vp.w | 0, vp.h | 0].join(",") : "";
+      return true;
+    }).catch(function () { return false; });
+  };
+
+  function wbScheduleReport() {
+    if (window.__wbHoldReport) return;  // round 16: never report before restore finishes
+    var ch = window.__wbChannel;
+    if (ch.reportTimer) clearTimeout(ch.reportTimer);
+    ch.reportTimer = setTimeout(function () {
+      ch.reportTimer = null;
+      var api = window.__wbApi;
+      if (!api) return;
+      if (wbSceneSignature(api.getSceneElements()) !== ch.lastSig) { window.__wbReportScene(); return; }
+      // Round 19: scene unchanged but the view moved (scroll/zoom) ->
+      // send a tiny viewport-only update so the partner's
+      // GET /__wb/scene?scope=viewport follows the user's eyes.
+      var vp = wbViewportOf(api.getAppState());
+      var vpSig = vp ? [vp.x | 0, vp.y | 0, vp.w | 0, vp.h | 0].join(",") : "";
+      if (vpSig && vpSig !== ch.lastVpSig) {
+        ch.lastVpSig = vpSig;
+        fetch("/__wb/viewport", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ viewport: vp })
+        }).catch(function () {});
+      }
+    }, 700);
+  }
+
+  window.__wbExportPng = function () {
+    var api = window.__wbApi;
+    if (!api) return Promise.reject(new Error("png: no excalidraw api"));
+    return ExcalidrawLib.exportToBlob({
+      elements: api.getSceneElements(),
+      appState: Object.assign({}, api.getAppState(), { exportBackground: true }),
+      files: api.getFiles(),
+      maxWidthOrHeight: 1920,
+      mimeType: "image/png",
+      quality: 1
+    }).then(function (blob) {
+      return fetch("/__wb/png", {
+        method: "POST",
+        headers: { "Content-Type": "image/png" },
+        body: blob
+      });
+    });
+  };
+
+  // Paste an uploaded image onto the board (round 14). The partner
+  // uploads the bytes once (POST /__wb/image) and references them by id;
+  // the page fetches them here, registers them as an Excalidraw file and
+  // creates an image element, mirroring how formulas are placed.
+  window.__wbAddImage = function (cmd) {
+    var api = window.__wbApi;
+    if (!api) return Promise.reject(new Error("image: no excalidraw api"));
+    if (!cmd.imageId) return Promise.reject(new Error("image: imageId required"));
+    return fetch("/__wb/image/" + encodeURIComponent(cmd.imageId)).then(function (r) {
+      if (!r.ok) throw new Error("image: fetch failed " + r.status);
+      return r.blob();
+    }).then(function (blob) {
+      var url = URL.createObjectURL(blob);
+      return new Promise(function (resolve, reject) {
+        var img = new Image();
+        img.onload = function () { resolve({ nw: img.naturalWidth, nh: img.naturalHeight }); };
+        img.onerror = function () { reject(new Error("image: decode failed")); };
+        img.src = url;
+      }).then(function (size) {
+        return new Promise(function (resolve, reject) {
+          var fr = new FileReader();
+          fr.onload = function () { resolve({ dataURL: fr.result, size: size }); };
+          fr.onerror = function () { reject(new Error("image: read failed")); };
+          fr.readAsDataURL(blob);
+        });
+      }).then(function (r) {
+        URL.revokeObjectURL(url);
+        return { dataURL: r.dataURL, nw: r.size.nw, nh: r.size.nh, mimeType: blob.type || "image/png" };
+      }, function (e) {
+        URL.revokeObjectURL(url);
+        throw e;
+      });
+    }).then(function (info) {
+      if (!(info.nw > 0) || !(info.nh > 0)) throw new Error("image: bad natural size");
+      var w = cmd.width || 0, h = cmd.height || 0;
+      if (w > 0 && !(h > 0)) h = Math.round(w * info.nh / info.nw);
+      else if (h > 0 && !(w > 0)) w = Math.round(h * info.nw / info.nh);
+      else if (!(w > 0)) { w = info.nw; h = info.nh; }
+      var fileId = "wbimg-" + String(cmd.imageId).replace(/[^a-zA-Z0-9_-]/g, "") + "-" + Date.now();
+      api.addFiles([{ id: fileId, dataURL: info.dataURL, mimeType: info.mimeType, created: Date.now() }]);
+      var els = ExcalidrawLib.convertToExcalidrawElements([
+        { type: "image", x: cmd.x || 0, y: cmd.y || 0, width: w, height: h, fileId: fileId,
+          status: "saved", angle: 0, strokeColor: "transparent", backgroundColor: "transparent" }
+      ]);
+      els[0].customData = { kind: "partner-image", imageId: cmd.imageId };
+      api.updateScene({ elements: api.getSceneElements().concat(els) });
+    });
+  };
+
+  function wbPostResult(id, ok, error) {
+    fetch("/__wb/cmd-result", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id: id, ok: ok, error: error || null, at: Date.now() })
+    }).catch(function () {});
+  }
+
+  window.__wbExecCommand = function (cmd) {
+    var api = window.__wbApi;
+    if (!api) return Promise.reject(new Error("cmd: no excalidraw api"));
+    switch (cmd.type) {
+      case "addElements": {
+        var els = ExcalidrawLib.convertToExcalidrawElements(cmd.elements || []);
+        api.updateScene({ elements: api.getSceneElements().concat(els) });
+        return Promise.resolve();
+      }
+      case "addText": {
+        var t = ExcalidrawLib.convertToExcalidrawElements([
+          { type: "text", x: cmd.x || 0, y: cmd.y || 0, text: String(cmd.text || ""),
+            fontSize: cmd.fontSize || 28, strokeColor: cmd.strokeColor || "#1971c2" }
+        ]);
+        api.updateScene({ elements: api.getSceneElements().concat(t) });
+        return Promise.resolve();
+      }
+      case "addFormula":
+        return window.__wbAddFormula(cmd.tex, cmd.x || 0, cmd.y || 0, cmd.scale || 30).then(function () {});
+      case "addImage":
+        return window.__wbAddImage(cmd).then(function () {});
+      case "deleteElements": {
+        var ids = {};
+        (cmd.ids || []).forEach(function (id) { ids[id] = true; });
+        api.updateScene({ elements: api.getSceneElements().filter(function (e) { return !ids[e.id]; }) });
+        return Promise.resolve();
+      }
+      case "exportPng":
+        return window.__wbExportPng().then(function () {});
+      case "reportScene":
+        return window.__wbReportScene().then(function () {});
+      default:
+        return Promise.reject(new Error("cmd: unknown type " + cmd.type));
+    }
+  };
+
+  function wbPollOnce() {
+    fetch("/__wb/poll").then(function (r) { return r.json(); }).then(function (data) {
+      var cmds = (data && data.commands) || [];
+      var chain = Promise.resolve();
+      cmds.forEach(function (cmd) {
+        chain = chain.then(function () {
+          return window.__wbExecCommand(cmd).then(
+            function () { wbPostResult(cmd.id, true); },
+            function (e) { wbPostResult(cmd.id, false, String(e)); }
+          );
+        });
+      });
+      return chain;
+    }).catch(function () {}).then(function () {
+      // After commands ran, make sure the server holds the freshest scene
+      // even if the change did not pass through onChange.
+      wbScheduleReport();
+    });
+  }
+
+  function wbStartChannel() {
+    if (window.__wbChannel.pollStarted) return;
+    window.__wbChannel.pollStarted = true;
+    window.__wbReportScene();
+    setInterval(wbPollOnce, 700);
+  }
+
+  // Seed a small welcome scene so an empty board is never ambiguous in
+  // screenshots: if these elements are visible, the page rendered.
+  function seedScene(api) {
+    try {
+      if (!api || typeof ExcalidrawLib.convertToExcalidrawElements !== "function") return;
+      var elements = ExcalidrawLib.convertToExcalidrawElements([
+        { type: "rectangle", x: 120, y: 120, width: 560, height: 240,
+          strokeColor: "#1e1e1e", backgroundColor: "#a5d8ff", fillStyle: "solid" },
+        { type: "text", x: 155, y: 175, text: "Whiteboard with LLM", fontSize: 40,
+          strokeColor: "#1e1e1e" },
+        { type: "text", x: 155, y: 245, text: "Your LLM partner can read and write here", fontSize: 24,
+          strokeColor: "#1e1e1e" },
+        { type: "ellipse", x: 760, y: 140, width: 120, height: 120,
+          strokeColor: "#e03131", backgroundColor: "#ffc9c9", fillStyle: "solid" }
+      ]);
+      api.updateScene({ elements: elements });
+      window.__wbSeeded = true;
+    } catch (e) {
+      window.__wbSeedError = String(e);
+    }
+  }
+
+  // Round 16: restore the server's saved scene on load so re-entering Play
+  // (or opening the page on another device) keeps the board. The seed scene
+  // is only used when nothing is saved. Reporting stays held until the
+  // restore settles, so the initial empty state can never overwrite the
+  // saved scene on the server.
+  window.__wbHoldReport = true;
+  function wbRestoreScene(api) {
+    function finish(restored) {
+      if (!restored) seedScene(api);
+      window.__wbHoldReport = false;
+      wbStartChannel();
+    }
+    fetch("/__wb/scene").then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (scene) {
+        var restored = false;
+        try {
+          if (scene && Array.isArray(scene.elements) && scene.elements.length) {
+            if (scene.files && typeof api.addFiles === "function") {
+              var fl = Object.keys(scene.files).map(function (k) { return scene.files[k]; });
+              if (fl.length) api.addFiles(fl);
+            }
+            var app = scene.appState || {};
+            var appState = { viewBackgroundColor: app.viewBackgroundColor || "#ffffff" };
+            if (typeof app.scrollX === "number") appState.scrollX = app.scrollX;
+            if (typeof app.scrollY === "number") appState.scrollY = app.scrollY;
+            if (typeof app.zoom === "number" && app.zoom > 0) appState.zoom = { value: app.zoom };
+            api.updateScene({ elements: scene.elements, appState: appState });
+            restored = true;
+          }
+        } catch (e) { window.__wbRestoreError = String(e); }
+        finish(restored);
+      })
+      .catch(function () { finish(false); });
+  }
+
+  function App() {
+    return React.createElement(ExcalidrawLib.Excalidraw, {
+      initialData: { appState: { viewBackgroundColor: "#ffffff" } },
+      onChange: function () { wbScheduleReport(); },
+      excalidrawAPI: function (api) {
+        window.__wbApi = api;
+        var boot = document.getElementById("wb-boot");
+        if (boot) boot.remove();
+        setTimeout(function () { wbRestoreScene(api); }, 800);
+      }
+    });
+  }
+  ReactDOM.createRoot(document.getElementById("root")).render(React.createElement(App));
+</script>
+</body>
+</html>

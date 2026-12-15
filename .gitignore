@@ -1,0 +1,6 @@
+# Runtime artifacts written by serve.js next to itself
+latest-scene.json
+latest-board.png
+upload-*
+scene-*.json
+*.log
