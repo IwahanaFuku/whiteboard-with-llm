@@ -33,6 +33,70 @@
   }, true);
 </script>
 <div id="root"></div>
+<div id="wb-look" style="position:absolute;left:50%;transform:translateX(-50%);bottom:16px;z-index:20;font:14px/1.4 sans-serif;text-align:center;">
+  <div style="display:flex;gap:6px;justify-content:center;">
+    <span style="position:relative;display:inline-flex;gap:6px;">
+      <button id="wb-look-btn" type="button" style="padding:8px 14px;border:1px solid #ced4da;border-radius:8px;background:#fff;color:#1e1e1e;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.15);font:14px sans-serif;">AIに見てもらう</button>
+      <button id="wb-look-more" type="button" aria-label="見てもらう範囲のその他の選択肢" style="padding:8px 10px;border:1px solid #ced4da;border-radius:8px;background:#fff;color:#1e1e1e;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.15);font:14px sans-serif;">▽</button>
+      <span id="wb-look-menu" style="display:none;position:absolute;right:0;bottom:calc(100% + 6px);background:#fff;border:1px solid #ced4da;border-radius:8px;box-shadow:0 4px 16px rgba(0,0,0,.2);padding:4px;white-space:nowrap;">
+        <button id="wb-look-full" type="button" style="display:block;width:100%;padding:8px 12px;border:0;border-radius:6px;background:#fff;color:#1e1e1e;cursor:pointer;font:14px sans-serif;text-align:left;">全体を見てもらう</button>
+      </span>
+    </span>
+  </div>
+  <div id="wb-look-msg" style="min-height:1.2em;margin-top:4px;color:#1971c2;"></div>
+</div>
+<script>
+  // "Look" button (v0.2): a one-shot request asking the partner LLM to
+  // look at the board right now. The default scope is the region the user
+  // is currently viewing; the ▽ menu offers a one-shot full-board look
+  // instead. No mode is kept anywhere: every press posts exactly one
+  // request to POST /__wb/look, and the server keeps only the latest one
+  // until the partner clears it after reading.
+  (function () {
+    var msgTimer = null;
+    function say(text) {
+      var el = document.getElementById("wb-look-msg");
+      if (!el) return;
+      el.textContent = text;
+      if (msgTimer) clearTimeout(msgTimer);
+      msgTimer = setTimeout(function () { el.textContent = ""; }, 3000);
+    }
+    function postLook(scope) {
+      fetch("/__wb/look", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ scope: scope })
+      }).then(function (r) {
+        if (!r.ok) throw new Error("look: http " + r.status);
+        say(scope === "full" ? "全体を見るようAIに知らせました" : "AIに知らせました");
+        // Refresh the server's scene/viewport so the partner reads the
+        // board exactly as it is at this moment. Skipped while the
+        // initial restore is still settling (round 16 hold).
+        if (!window.__wbHoldReport && typeof window.__wbReportScene === "function") {
+          window.__wbReportScene();
+        }
+      }).catch(function () { say("AIへの通知に失敗しました"); });
+    }
+    var menu = document.getElementById("wb-look-menu");
+    function closeMenu() { if (menu) menu.style.display = "none"; }
+    document.getElementById("wb-look-btn").addEventListener("click", function () {
+      closeMenu();
+      postLook("viewport");
+    });
+    document.getElementById("wb-look-more").addEventListener("click", function (e) {
+      e.stopPropagation();
+      menu.style.display = (menu.style.display === "block") ? "none" : "block";
+    });
+    document.getElementById("wb-look-full").addEventListener("click", function () {
+      closeMenu();
+      postLook("full");
+    });
+    document.addEventListener("click", function (e) {
+      var wrap = document.getElementById("wb-look");
+      if (wrap && !wrap.contains(e.target)) closeMenu();
+    });
+  })();
+</script>
 <script>
   // Minimal full-screen Excalidraw. Scene is exposed on window for later
   // bridge experiments (partner read/write of elements).

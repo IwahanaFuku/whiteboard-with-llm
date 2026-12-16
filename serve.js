@@ -37,6 +37,15 @@
 //                          memory and written to upload-<id>.<ext>.
 //                          Response: {ok, id, bytes, mimeType}.
 //   GET  /__wb/image/:id   page/partner -> the uploaded bytes.
+// - v0.2 ("look" button): the user can ask the partner to look at the
+//   board right now. The page posts a one-shot request; the server keeps
+//   only the latest one and surfaces it in GET /__wb/status until the
+//   partner clears it after reading.
+//   POST /__wb/look        page -> {scope: "viewport"|"full"} (default
+//                          viewport). Response: {ok, lookRequest}.
+//   POST /__wb/look-clear  partner -> clears the pending request.
+//                          Optional {id}: clears only when it matches the
+//                          pending one, so a newer request is never lost.
 const http = require("http");
 const fs = require("fs");
 const path = require("path");
@@ -57,6 +66,8 @@ let cmdResults = [];           // last execution reports from the page
 let cmdSeq = 0;
 let uploads = {};              // id -> {buf, mimeType, ext, at} (round 14)
 let uploadSeq = 0;
+let lookRequest = null;        // latest unhandled "look" request (v0.2)
+let lookSeq = 0;
 
 // --- scene persistence (round 16): the page already writes every scene to
 // latest-scene.json on POST; reload it at boot so a server restart or a
@@ -195,6 +206,30 @@ http.createServer((req, res) => {
   if (req.method === "GET" && p === "/__wb/cmd-result") {
     return sendJson(res, 200, { results: cmdResults });
   }
+  if (req.method === "POST" && p === "/__wb/look") {
+    readBody(req, (buf) => {
+      let scope = "viewport";
+      try {
+        const obj = JSON.parse(buf.toString("utf8"));
+        if (obj && obj.scope === "full") scope = "full";
+      } catch (e) { /* empty/invalid body: keep the viewport default */ }
+      lookRequest = { id: "look-" + (++lookSeq), scope: scope, at: Date.now() };
+      sendJson(res, 200, { ok: true, lookRequest: lookRequest });
+    });
+    return;
+  }
+  if (req.method === "POST" && p === "/__wb/look-clear") {
+    readBody(req, (buf) => {
+      let id = null;
+      try {
+        const obj = JSON.parse(buf.toString("utf8"));
+        if (obj && obj.id) id = String(obj.id);
+      } catch (e) { /* no id given: clear whatever is pending */ }
+      if (lookRequest && (!id || id === lookRequest.id)) lookRequest = null;
+      sendJson(res, 200, { ok: true, lookRequest: lookRequest });
+    });
+    return;
+  }
   if (req.method === "POST" && p === "/__wb/png") {
     readBody(req, (buf) => {
       if (buf.length < 8) return sendJson(res, 400, { ok: false, error: "empty png" });
@@ -242,7 +277,8 @@ http.createServer((req, res) => {
       pngUpdatedAt: latestPngAt || null,
       uploadedImages: Object.keys(uploads).length,
       viewport: latestViewport,
-      viewportUpdatedAt: latestViewportAt || null
+      viewportUpdatedAt: latestViewportAt || null,
+      lookRequest: lookRequest
     });
   }
 

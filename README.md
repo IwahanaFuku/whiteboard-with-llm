@@ -12,6 +12,7 @@ A whiteboard that a human and an LLM share: the human draws, the LLM reads and w
 - **依存ゼロ**：サーバーは Node.js の標準機能だけ。ページ側のライブラリ（Excalidraw / React / MathJax）も同梱しているので、CDN に繋がらない環境でも動きます。
 - **その場で永続化**：シーンはサーバーの隣に保存され、ページを開き直してもボードはそのままです。
 - **数式対応**：TeX を MathJax で描画して板に貼れます。
+- **「見て」ボタン**：ボード下部のボタンで、その場にいる LLM に「今見て」と頼めます。既定は表示範囲だけ、▽ボタンから「全体を見てもらう」も選べます。どちらも押したときだけの1回きり（ワンショット）で、モードは残りません。
 
 ## 必要なもの
 
@@ -19,6 +20,8 @@ A whiteboard that a human and an LLM share: the human draws, the LLM reads and w
 
 > AI を使うなら、Node.js はいつか必ず使うことになります。この機会に入れておきましょう。
 > （公式サイト https://nodejs.org からどうぞ）
+
+> **Node が見つからないとき**：AI のセッション（SSH や別ユーザーで動くエージェント）からだと、インストール済みの `node` が PATH に見えないことがあります。その場合は公式サイトの zip 版（例：Windows なら `node-vXX-win-x64.zip`）を適当なフォルダに展開して、中の `node.exe`（`node`）をフルパスで叩けば同じように動きます。通常はインストーラー版を入れてください。
 
 ## クイックスタート
 
@@ -44,6 +47,18 @@ node serve.js        # http://localhost:8787/
 
 起動もブラウザ開きもコマンドになっているので、**あなたの AI に叩いてもらっても大丈夫です**。
 
+> **AI に起動してもらう場合**：`serve.js` は**絶対パス**で指定して叩いてもらってください（例：`node C:\path\to\whiteboard-with-llm\serve.js`）。相対パス指定だと、環境によっては起動したつもりで静かに失敗することがあります。
+
+## トラブルシューティング
+
+### ポート 8787 が使用中と言われる／開いたら前のボードが出る
+
+前に起動したサーバーが残っていると、新しいサーバーは起動できません（`EADDRINUSE` エラー）。
+
+- **見分け方**：ブラウザや `curl` で `http://localhost:8787/__wb/status` にアクセスして応答が返れば、どれかのサーバーが既に動いています。
+- **止め方**：前のサーバーのコンソール（ウィンドウ）を閉じるのが確実です。PID から止める場合は、Windows は `netstat -ano | findstr :8787` で PID を調べて `taskkill /PID <PID> /F`、macOS / Linux は `lsof -i :8787` で調べて `kill <PID>`。
+- **別のポートで開く**：`node serve.js 8899` のように引数でポートを変えられます。その場合は開く URL のポートと、MCP 側の `WB_BASE_URL` も合わせて変えてください。
+
 ## LLM のつなぎ方
 
 ### MCP（推奨）
@@ -61,12 +76,15 @@ node serve.js        # http://localhost:8787/
 }
 ```
 
+> `args` のパスは例です。**あなたの clone 先のパスに書き換えてください**。MCP クライアントからは絶対パスで指定するのが確実です。
+
 使えるツール：
 
 | ツール | 役割 |
 |---|---|
-| `board_status` | 要素数・表示範囲などの状態確認 |
-| `board_get_scene` | ボードを読む（既定は表示範囲のみ、`scope: "full"` で全体） |
+| `board_status` | 要素数・表示範囲などの状態確認（未処理の「見て」リクエスト `lookRequest` も含む） |
+| `board_get_scene` | ボードを読む（既定は表示範囲のみ、`scope: "full"` で全体）。「見て」リクエストは、読んだ範囲と合えば自動で消える |
+| `board_clear_look_request` | 「見て」リクエストを読まずに消す |
 | `board_add_text` | テキストを書く |
 | `board_add_formula` | TeX 数式を貼る |
 | `board_add_elements` | 図形などの要素を足す |
@@ -82,13 +100,15 @@ LLM があなたの PC の `localhost` に届かない環境（クラウド VM �
 
 | 経路 | 役割 |
 |---|---|
-| `GET /__wb/status` | 状態（要素数・表示範囲・キュー数） |
+| `GET /__wb/status` | 状態（要素数・表示範囲・キュー数・未処理の「見て」リクエスト） |
 | `GET /__wb/scene` | シーン全体 |
 | `GET /__wb/scene?scope=viewport` | 表示範囲の要素だけ |
 | `POST /__wb/cmd` | コマンド投入（`addText` / `addFormula` / `addElements` / `addImage` / `deleteElements` / `exportPng` / `reportScene`） |
 | `GET /__wb/cmd-result` | コマンドの実行報告 |
 | `POST /__wb/image` | 画像アップロード（PNG/JPEG のバイト列） |
 | `GET /__wb/png` | 最新の書き出し PNG |
+| `POST /__wb/look` | 「見て」リクエスト（`{scope: "viewport" \| "full"}`、最新1件だけ保持） |
+| `POST /__wb/look-clear` | 「見て」リクエストの消去（`{id}` を付けると、そのリクエストと一致したときだけ消える） |
 
 ## スキル
 

@@ -50,18 +50,44 @@ async function runCommand(cmd, waitMs) {
 const TOOLS = [
   {
     name: "board_status",
-    description: "Get the whiteboard server status: element count, last update time, the region the user is currently viewing (viewport), and queued command count.",
+    description: "Get the whiteboard server status: element count, last update time, the region the user is currently viewing (viewport), queued command count, and lookRequest — the user's pending 'look at the board' request from the board's look button (null when there is none). If a lookRequest is pending, read the board with board_get_scene at the requested scope; that read clears the request automatically.",
     inputSchema: { type: "object", properties: {} },
     run: async () => httpJson("GET", "/__wb/status"),
   },
   {
     name: "board_get_scene",
-    description: "Read the board. scope=viewport (default) returns only the elements in the region the user is currently looking at, which keeps the payload small. scope=full returns the whole board; use it only when the user asks for the full picture.",
+    description: "Read the board. scope=viewport (default) returns only the elements in the region the user is currently looking at, which keeps the payload small. scope=full returns the whole board; use it only when the user asks for the full picture. If a 'look' request is pending and this read covers its scope (a full read covers either, a viewport read covers a viewport request), the request is cleared and echoed back as lookRequestCleared.",
     inputSchema: {
       type: "object",
       properties: { scope: { type: "string", enum: ["viewport", "full"], default: "viewport" } },
     },
-    run: async (a) => httpJson("GET", "/__wb/scene" + (a.scope === "full" ? "" : "?scope=viewport")),
+    run: async (a) => {
+      const scope = a.scope === "full" ? "full" : "viewport";
+      let pending = null;
+      try {
+        const st = await httpJson("GET", "/__wb/status");
+        pending = st.lookRequest || null;
+      } catch (e) { /* status is best-effort; the read itself may still work */ }
+      const payload = await httpJson("GET", "/__wb/scene" + (scope === "full" ? "" : "?scope=viewport"));
+      if (pending && (scope === "full" || pending.scope === scope)) {
+        try {
+          await httpJson("POST", "/__wb/look-clear", { id: pending.id });
+          if (payload && typeof payload === "object") payload.lookRequestCleared = pending;
+        } catch (e) { /* clearing failed: the request stays pending, which is the safe side */ }
+      }
+      return payload;
+    },
+  },
+  {
+    name: "board_clear_look_request",
+    description: "Clear the user's pending 'look at the board' request without reading the board (board_get_scene already clears it automatically when it reads the requested scope). Returns the request that was cleared, or null when none was pending.",
+    inputSchema: { type: "object", properties: {} },
+    run: async () => {
+      const st = await httpJson("GET", "/__wb/status");
+      const pending = st.lookRequest || null;
+      if (pending) await httpJson("POST", "/__wb/look-clear", { id: pending.id });
+      return { cleared: pending };
+    },
   },
   {
     name: "board_add_text",
@@ -193,7 +219,7 @@ async function handleMessage(line) {
         result: {
           protocolVersion: (params && params.protocolVersion) || "2024-11-05",
           capabilities: { tools: {} },
-          serverInfo: { name: "whiteboard-with-llm", version: "0.1.0" },
+          serverInfo: { name: "whiteboard-with-llm", version: "0.2.0" },
         },
       });
     }
