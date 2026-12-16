@@ -26,6 +26,12 @@
      plays the selected state while its menu is open. */
   #wb-look-btn:active, #wb-look-more:active, #wb-look-full:active { background-color: hsl(244, 100%, 97%); color: #030064; border-color: #4440bf; }
   #wb-look-more.wb-open { background-color: #e0dfff; color: #030064; }
+  /* The caret is a hollow triangle while unselected (hover and pressed
+     included) and a filled triangle only in the selected state, i.e.
+     while its menu is open. */
+  #wb-look-more .wb-tri-f { display: none; }
+  #wb-look-more.wb-open .wb-tri-f { display: block; }
+  #wb-look-more.wb-open .wb-tri-o { display: none; }
   @keyframes wb-look-menu-in { from { opacity: 0; transform: translateY(2px); } to { opacity: 1; transform: translateY(0); } }
   #wb-look-menu { animation: wb-look-menu-in 150ms ease-out; }
   /* Tooltips in Excalidraw's own style (its .excalidraw-tooltip values:
@@ -72,7 +78,7 @@
       <span id="wb-look-shell" style="display:inline-flex;align-items:center;height:2.5rem;padding:0.25rem;box-sizing:border-box;background:#fff;border-radius:0.5rem;box-shadow:0px 0px 0.9310142993927002px 0px rgba(0, 0, 0, 0.17), 0px 0px 3.1270833015441895px 0px rgba(0, 0, 0, 0.08), 0px 7px 14px 0px rgba(0, 0, 0, 0.05);">
         <span id="wb-look-group" style="display:inline-flex;height:2rem;">
           <button id="wb-look-btn" type="button" style="position:relative;padding:0 12px;border-radius:0.375rem 0 0 0.375rem;cursor:pointer;font:14px sans-serif;display:inline-flex;align-items:center;">Ask AI to look<span class="wb-tip">Look at what I am seeing now</span></button>
-          <button id="wb-look-more" type="button" aria-label="More options for asking the AI to look" style="position:relative;padding:0 8px;border-radius:0 0.375rem 0.375rem 0;cursor:pointer;font:14px sans-serif;display:inline-flex;align-items:center;"><svg width="10" height="6" viewBox="0 0 10 6" aria-hidden="true" style="display:block;"><path d="M0 0 L10 0 L5 6 Z" fill="currentColor"></path></svg><span class="wb-tip">More options</span></button>
+          <button id="wb-look-more" type="button" aria-label="More options for asking the AI to look" style="position:relative;padding:0 8px;border-radius:0 0.375rem 0.375rem 0;cursor:pointer;font:14px sans-serif;display:inline-flex;align-items:center;"><svg width="10" height="6" viewBox="0 0 10 6" aria-hidden="true" style="display:block;"><path class="wb-tri-o" d="M0 0 L10 0 L5 6 Z M1.9 1.5 L8.1 1.5 L5 4.6 Z" fill="currentColor" fill-rule="evenodd"></path><path class="wb-tri-f" d="M0 0 L10 0 L5 6 Z" fill="currentColor"></path></svg><span class="wb-tip">More options</span></button>
         </span>
       </span>
       <span id="wb-look-menu" style="display:none;position:absolute;right:0;bottom:calc(100% + 0.625rem);background:#fff;border-radius:0.5rem;box-shadow:0px 0px 0.9310142993927002px 0px rgba(0, 0, 0, 0.17), 0px 0px 3.1270833015441895px 0px rgba(0, 0, 0, 0.08), 0px 7px 14px 0px rgba(0, 0, 0, 0.05);padding:4px;white-space:nowrap;">
