@@ -46,6 +46,41 @@ explicitly wants that).
 If the user asks you to look in chat without pressing the button, just
 read the board the same way; there is simply no request to clear.
 
+## Answering fast (reference setup: Muse)
+
+A full agent round trip — wake up, read, think, write — takes most of
+a minute, and the user stares at an unmoving board the whole time.
+This pattern, used by the reference setup, makes the wait feel
+attended and trims the mechanical fat. Adapt it to your environment.
+
+- **Poll with a script, not the agent.** A tiny script checks
+  `GET /__wb/status` every few seconds for a new `lookRequest`. The
+  agent is only woken when there is one.
+- **Acknowledge instantly, without the agent.** The moment the
+  poller sees a request, the poller itself — plain script, no LLM —
+  posts a short stamp text (for example "👀 Looking…") on the board,
+  just below the user's most recently written element inside the
+  viewport. It lands within seconds and tells the user the request
+  was seen. The agent deletes the stamp once it has posted its real
+  answer.
+- **Fetch in one round trip.** One call returns status + scene +
+  the diff against the last handled state. Keep the element ids of
+  the scene you last handled; next time, only the new elements need
+  your attention.
+- **Export a PNG only when it is needed.** If the new elements
+  include handwriting (`freedraw`), export and read the PNG. Typed
+  text reads straight from the scene JSON — skip the export.
+- **Write back in one round trip.** One call posts all your
+  commands, deletes the acknowledgement stamp, clears the look
+  request, and reads the status back to verify.
+
+Measured with Muse on this pattern: acknowledgement in a few
+seconds; the full answer in about 45 seconds for typed content,
+just under a minute when handwriting is involved. What remains is
+agent start-up and the round trips between steps — the board API
+itself answers in milliseconds. If you find a faster arrangement,
+please share it with the project.
+
 ## Reading
 
 - **Default to the viewport.** The whole board can grow large and hold

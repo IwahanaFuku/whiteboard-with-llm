@@ -109,6 +109,10 @@ Underneath, it is plain HTTP. If your environment does not use MCP, call this di
 | `POST /__wb/look` | A look request (`{scope: "viewport" \| "full"}`; only the latest one is kept) |
 | `POST /__wb/look-clear` | Clear the look request (with `{id}`, clears only if it matches that request) |
 
+### Response time
+
+How fast the answer lands on the board depends on the LLM side, not the board. With the reference setup (Muse; the pattern is written up in `skills/board-ops/`), an acknowledgement stamp appears within a few seconds of pressing the button, and the full answer lands in **just under a minute** for typed content — a little longer when handwriting has to be read from a PNG. Most of that time is the agent waking up and working through its steps; the board API itself answers in milliseconds. **Faster setups are very welcome** — if you find a way to cut the latency down, please share it in an issue or a PR.
+
 ## Skills
 
 Differences between environments are absorbed by skills (instruction sheets for AI agents):
