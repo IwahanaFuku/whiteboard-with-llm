@@ -62,6 +62,12 @@ read the board the same way; there is simply no request to clear.
   is TeX, rendered as SVG on the board), `addImage` for pictures,
   `addElements` for raw Excalidraw elements, `deleteElements` to
   remove elements by id.
+- Text the page creates for you is set in the Normal font
+  (Excalidraw `fontFamily` 2), and the page's default font for the
+  user's own typing is pinned to Normal as well. Excalidraw's
+  hand-drawn default font covers Latin only, so mixed-language text
+  otherwise comes out in two different styles. Pass `fontFamily`
+  explicitly only when a different look is intended.
 - Put your writing in free space near what it answers. Do not draw
   over the user's work.
 - Do not delete or overwrite the user's elements unless the user asks.

@@ -380,14 +380,24 @@
     if (!api) return Promise.reject(new Error("cmd: no excalidraw api"));
     switch (cmd.type) {
       case "addElements": {
-        var els = ExcalidrawLib.convertToExcalidrawElements(cmd.elements || []);
+        // Text posted by the partner uses the Normal font (2) unless the
+        // skeleton explicitly asks for another family: Excalidraw's
+        // default (1, hand-drawn) covers Latin only, so mixed text came
+        // out half hand-drawn, half system font.
+        var skels = (cmd.elements || []).map(function (sk) {
+          if (sk && sk.type === "text" && !sk.fontFamily) {
+            var cp = {}; for (var k in sk) cp[k] = sk[k]; cp.fontFamily = 2; return cp;
+          }
+          return sk;
+        });
+        var els = ExcalidrawLib.convertToExcalidrawElements(skels);
         api.updateScene({ elements: api.getSceneElements().concat(els) });
         return Promise.resolve();
       }
       case "addText": {
         var t = ExcalidrawLib.convertToExcalidrawElements([
           { type: "text", x: cmd.x || 0, y: cmd.y || 0, text: String(cmd.text || ""),
-            fontSize: cmd.fontSize || 28, strokeColor: cmd.strokeColor || "#1971c2" }
+            fontSize: cmd.fontSize || 28, fontFamily: cmd.fontFamily || 2, strokeColor: cmd.strokeColor || "#1971c2" }
         ]);
         api.updateScene({ elements: api.getSceneElements().concat(t) });
         return Promise.resolve();
@@ -446,9 +456,9 @@
       var elements = ExcalidrawLib.convertToExcalidrawElements([
         { type: "rectangle", x: 120, y: 120, width: 560, height: 240,
           strokeColor: "#1e1e1e", backgroundColor: "#a5d8ff", fillStyle: "solid" },
-        { type: "text", x: 155, y: 175, text: "Whiteboard with LLM", fontSize: 40,
+        { type: "text", x: 155, y: 175, text: "Whiteboard with LLM", fontSize: 40, fontFamily: 2,
           strokeColor: "#1e1e1e" },
-        { type: "text", x: 155, y: 245, text: "Your LLM partner can read and write here", fontSize: 24,
+        { type: "text", x: 155, y: 245, text: "Your LLM partner can read and write here", fontSize: 24, fontFamily: 2,
           strokeColor: "#1e1e1e" },
         { type: "ellipse", x: 760, y: 140, width: 120, height: 120,
           strokeColor: "#e03131", backgroundColor: "#ffc9c9", fillStyle: "solid" }
@@ -497,10 +507,14 @@
 
   function App() {
     return React.createElement(ExcalidrawLib.Excalidraw, {
-      initialData: { appState: { viewBackgroundColor: "#ffffff" } },
+      initialData: { appState: { viewBackgroundColor: "#ffffff", currentItemFontFamily: 2 } },
       onChange: function () { wbScheduleReport(); },
       excalidrawAPI: function (api) {
         window.__wbApi = api;
+        // Pin the default font for new text to Normal (2). Excalidraw's
+        // built-in default is the hand-drawn font, which has no Japanese
+        // glyphs and made mixed text look inconsistent.
+        try { api.updateScene({ appState: { currentItemFontFamily: 2 } }); } catch (e) {}
         var boot = document.getElementById("wb-boot");
         if (boot) boot.remove();
         setTimeout(function () { wbRestoreScene(api); }, 800);
