@@ -46,12 +46,12 @@ explicitly wants that).
 If the user asks you to look in chat without pressing the button, just
 read the board the same way; there is simply no request to clear.
 
-## Answering fast (reference setup: Muse)
+## Answering fast (a reference pattern)
 
 A full agent round trip — wake up, read, think, write — takes most of
 a minute, and the user stares at an unmoving board the whole time.
-This pattern, used by the reference setup, makes the wait feel
-attended and trims the mechanical fat. Adapt it to your environment.
+This pattern makes the wait feel attended and trims the mechanical
+fat. Adapt it to your environment.
 
 - **Poll with a script, not the agent.** A tiny script checks
   `GET /__wb/status` every few seconds for a new `lookRequest`. The
@@ -61,8 +61,9 @@ attended and trims the mechanical fat. Adapt it to your environment.
   posts a short stamp text (for example "👀 Looking…") on the board,
   just below the user's most recently written element inside the
   viewport. It lands within seconds and tells the user the request
-  was seen. The agent deletes the stamp once it has posted its real
-  answer.
+  was seen. Word the stamp however suits your setup — with your
+  name in it, if you have one. The agent deletes the stamp once it
+  has posted its real answer.
 - **Fetch in one round trip.** One call returns status + scene +
   the diff against the last handled state. Keep the element ids of
   the scene you last handled; next time, only the new elements need
@@ -74,11 +75,12 @@ attended and trims the mechanical fat. Adapt it to your environment.
   commands, deletes the acknowledgement stamp, clears the look
   request, and reads the status back to verify.
 
-Measured with Muse on this pattern: acknowledgement in a few
-seconds; the full answer in about 45 seconds for typed content,
-just under a minute when handwriting is involved. What remains is
-agent start-up and the round trips between steps — the board API
-itself answers in milliseconds. If you find a faster arrangement,
+Measured on the author's setup (an agent host that wakes the agent
+per request) with this pattern: acknowledgement in a few seconds;
+the full answer in about 45 seconds for typed content, just under
+a minute when handwriting is involved. What remains is agent
+start-up and the round trips between steps — the board API itself
+answers in milliseconds. If you find a faster arrangement,
 please share it with the project.
 
 ## Reading
@@ -105,6 +107,15 @@ please share it with the project.
   explicitly only when a different look is intended.
 - Put your writing in free space near what it answers. Do not draw
   over the user's work.
+- **Let your side of the exchange flow downward.** Treat the space
+  below the item you are answering as your thread: your reply goes
+  below it, and anything you add to the same exchange later — an
+  image you generated, a correction, a follow-up — goes below your
+  own previous message, not beside it or somewhere else on the
+  board. Read top to bottom, the exchange should read in order,
+  like a chat log. (The acknowledgement stamp in the next section
+  is the one exception: it belongs right next to the user's latest
+  writing, and it is removed once the answer lands.)
 - Do not delete or overwrite the user's elements unless the user asks.
   The board is shared and may hold work from other conversations.
 
