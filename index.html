@@ -38,7 +38,12 @@
      black pill, 13px medium text, 8px padding, 6px radius), fading and
      rising in after a short hover delay, like its toolbar tooltips. */
   .wb-tip { position: absolute; bottom: calc(100% + 10px); left: 50%; transform: translateX(-50%) translateY(2px); background: #000; color: #fff; font-size: 13px; font-weight: 500; line-height: 1.5; padding: 8px; border-radius: 6px; white-space: nowrap; pointer-events: none; opacity: 0; visibility: hidden; transition: opacity 150ms ease-out, transform 150ms ease-out, visibility 0s linear 150ms; z-index: 30; }
-  button:hover .wb-tip, button:focus-visible .wb-tip { opacity: 1; visibility: visible; transform: translateX(-50%) translateY(0); transition: opacity 150ms ease-out 400ms, transform 150ms ease-out 400ms, visibility 0s linear 400ms; }
+  /* Tooltips only where a real hover exists: on touch devices a tap
+     leaves :hover / focus stuck on the button and the tooltip would
+     stay on screen (the classic sticky-hover trap). */
+  @media (hover: hover) and (pointer: fine) {
+    button:hover .wb-tip, button:focus-visible .wb-tip { opacity: 1; visibility: visible; transform: translateX(-50%) translateY(0); transition: opacity 150ms ease-out 400ms, transform 150ms ease-out 400ms, visibility 0s linear 400ms; }
+  }
 </style>
 <script src="vendor/react.production.min.js"></script>
 <script src="vendor/react-dom.production.min.js"></script>
