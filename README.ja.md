@@ -113,6 +113,7 @@ LLM があなたの PC の `localhost` に届かない環境（クラウド VM �
 
 環境ごとの差は、スキル（AI 向けの手順書）で吸収する設計です。
 
+- `skills/board-ops/` — LLM の日常の運用手順：「見て」リクエストへの応答、ボードの読み取り（既定は表示範囲）、テキスト・数式・画像の書き戻し
 - `skills/tailscale-connect/` — LLM が PC の localhost に届かないとき、Tailscale で繋ぐ手順
 - `skills/lan-sharing/` — タブレット等から同じ LAN で開くための任意手順（ファイアウォール設定）。既定は PC 内だけです
 

@@ -113,6 +113,7 @@ Underneath, it is plain HTTP. If your environment does not use MCP, call this di
 
 Differences between environments are absorbed by skills (instruction sheets for AI agents):
 
+- `skills/board-ops/` — day-to-day operation for the LLM: answering "Ask AI to look" requests, reading the board (viewport by default), and writing back text, formulas and images
 - `skills/tailscale-connect/` — how to connect over Tailscale when the LLM cannot reach the PC's localhost
 - `skills/lan-sharing/` — optional steps to open the board on your LAN (e.g. for a tablet), including the firewall rule. The default is same-PC only
 

@@ -1,0 +1,75 @@
+---
+name: whiteboard-board-ops
+description: Operate a Whiteboard with LLM board day to day: answer the user's "Ask AI to look" requests, read what is on the board (the visible viewport by default), and write back text, formulas (TeX), and images. Use when the user asks you to look at the board, or when you want to show the user something on the board.
+---
+
+# Whiteboard: operating the board
+
+The board is a web page (Excalidraw) served by `serve.js`, usually at
+`http://localhost:8787/` on the user's PC. The user draws and writes on
+it; you read and write through the server's API. This skill is the
+day-to-day procedure. Setup and connection options live in the README
+and the other skills (`lan-sharing`, `tailscale-connect`).
+
+## Two ways in
+
+- **MCP tools (preferred if your host supports them).** Run
+  `mcp/wb-mcp.js` (see the README). It exposes `board_status`,
+  `board_get_scene`, `board_clear_look_request`, `board_add_text`,
+  `board_add_formula`, `board_add_elements`, `board_delete_elements`,
+  `board_add_image`, and `board_export_png`. If the server is not on
+  your localhost, set `WB_BASE_URL` to the board PC's address.
+- **HTTP endpoints** on the server base URL:
+  - `GET /__wb/status` — `{ hasScene, elementCount, sceneUpdatedAt, lookRequest }`
+  - `GET /__wb/scene?scope=viewport` or `?scope=full`
+  - `POST /__wb/look-clear` — clear a handled look request
+  - `POST /__wb/cmd` — queue a command for the page; `type` is one of
+    `addText`, `addFormula`, `addImage`, `addElements`,
+    `deleteElements`, `exportPng`, `reportScene`. The open page polls
+    the queue, executes the command, and posts the result back.
+
+## The "Ask AI to look" flow
+
+The page has an **Ask AI to look** button. When the user presses it,
+`GET /__wb/status` shows a `lookRequest`: `{ scope, at }`, where scope
+is `viewport` (what the user is currently looking at) or `full` (the
+whole board — only from the button's dropdown menu, when the user
+explicitly wants that).
+
+1. Read the scene at the requested scope.
+2. Answer or act on what you read, in your conversation with the user.
+3. Clear the request (`board_clear_look_request`, or
+   `POST /__wb/look-clear`) once you have read it. A request is
+   consumed once: if it is gone, someone already handled it — do not
+   answer it twice.
+
+If the user asks you to look in chat without pressing the button, just
+read the board the same way; there is simply no request to clear.
+
+## Reading
+
+- **Default to the viewport.** The whole board can grow large and hold
+  unrelated work; reading everything costs tokens and mixes contexts.
+  Read `full` only when the user asks for the whole board.
+- The scene is Excalidraw element JSON. Text elements carry their
+  text, but **handwriting and drawings are strokes, not text** — to
+  see them, export a PNG (`board_export_png` / the `exportPng`
+  command) and look at the image.
+
+## Writing back
+
+- `addText` for notes and answers, `addFormula` for math (the formula
+  is TeX, rendered as SVG on the board), `addImage` for pictures,
+  `addElements` for raw Excalidraw elements, `deleteElements` to
+  remove elements by id.
+- Put your writing in free space near what it answers. Do not draw
+  over the user's work.
+- Do not delete or overwrite the user's elements unless the user asks.
+  The board is shared and may hold work from other conversations.
+
+## If the board does not answer
+
+The server runs only while the user has started it (`start.cmd` /
+`start.sh`). If nothing answers, ask the user to start it rather than
+trying to launch it detached — a server started from a non-interactive
+session may die with that session.
