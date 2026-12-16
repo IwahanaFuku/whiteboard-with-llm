@@ -12,7 +12,11 @@
      is its 150ms ease-out. */
   #wb-look-btn, #wb-look-more, #wb-look-full { transition: background-color 150ms ease-out; }
   #wb-look-btn:hover, #wb-look-more:hover, #wb-look-full:hover { background-color: hsl(244, 100%, 97%); }
-  #wb-look-btn:active, #wb-look-more:active, #wb-look-full:active { background-color: hsl(244, 100%, 97%); }
+  /* Pressed / engaged goes one step darker, to --color-surface-primary-container:
+     the background of the currently selected tool icon in Excalidraw's
+     toolbar. The caret button keeps it while its menu is open. */
+  #wb-look-btn:active, #wb-look-more:active, #wb-look-full:active { background-color: #e0dfff; }
+  #wb-look-more.wb-open { background-color: #e0dfff; }
   @keyframes wb-look-menu-in { from { opacity: 0; transform: translateY(2px); } to { opacity: 1; transform: translateY(0); } }
   #wb-look-menu { animation: wb-look-menu-in 150ms ease-out; }
   /* Tooltips in Excalidraw's own style (its .excalidraw-tooltip values:
@@ -102,14 +106,20 @@
       }).catch(function () { say("Failed to tell the AI"); });
     }
     var menu = document.getElementById("wb-look-menu");
-    function closeMenu() { if (menu) menu.style.display = "none"; }
+    var moreBtn = document.getElementById("wb-look-more");
+    function closeMenu() {
+      if (menu) menu.style.display = "none";
+      if (moreBtn) moreBtn.classList.remove("wb-open");
+    }
     document.getElementById("wb-look-btn").addEventListener("click", function () {
       closeMenu();
       postLook("viewport");
     });
-    document.getElementById("wb-look-more").addEventListener("click", function (e) {
+    moreBtn.addEventListener("click", function (e) {
       e.stopPropagation();
-      menu.style.display = (menu.style.display === "block") ? "none" : "block";
+      var open = menu.style.display !== "block";
+      menu.style.display = open ? "block" : "none";
+      moreBtn.classList.toggle("wb-open", open);
     });
     document.getElementById("wb-look-full").addEventListener("click", function () {
       closeMenu();
