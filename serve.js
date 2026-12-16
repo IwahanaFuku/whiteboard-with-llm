@@ -46,6 +46,13 @@
 //   POST /__wb/look-clear  partner -> clears the pending request.
 //                          Optional {id}: clears only when it matches the
 //                          pending one, so a newer request is never lost.
+// - Scene history: the server holds only the most recently reported
+//   scene, so before a scene post replaces it with a SMALLER one (the
+//   signature of a stale second copy of the page overwriting newer
+//   work), the outgoing scene is saved under history/. A periodic
+//   snapshot is also kept at most once per 5 minutes; the newest 30
+//   files are retained. To recover, POST a history file back to
+//   /__wb/scene and reload the page.
 const http = require("http");
 const fs = require("fs");
 const path = require("path");
@@ -79,6 +86,30 @@ try {
   console.log("restored scene from latest-scene.json (" +
     (Array.isArray(latestScene.elements) ? latestScene.elements.length : 0) + " elements)");
 } catch (e) { /* no saved scene yet: start empty */ }
+
+// --- scene history (see the header note): snapshots of the outgoing
+// scene, taken before a shrinking replace or every 5 minutes.
+const HISTORY_DIR = path.join(root, "history");
+const HISTORY_MAX = 30;
+const HISTORY_INTERVAL_MS = 5 * 60 * 1000;
+let lastHistoryAt = 0;
+function saveSceneHistory(reason) {
+  if (!latestScene) return;
+  try {
+    fs.mkdirSync(HISTORY_DIR, { recursive: true });
+    const stamp = new Date().toISOString().replace(/[:.]/g, "-");
+    const file = path.join(HISTORY_DIR, "scene-" + stamp + "-" + reason + ".json");
+    fs.writeFile(file, JSON.stringify(latestScene), () => {
+      fs.readdir(HISTORY_DIR, (err, names) => {
+        if (err) return;
+        const scenes = names.filter((n) => n.startsWith("scene-")).sort();
+        const excess = scenes.slice(0, Math.max(0, scenes.length - HISTORY_MAX));
+        for (const old of excess) fs.unlink(path.join(HISTORY_DIR, old), () => {});
+      });
+    });
+    lastHistoryAt = Date.now();
+  } catch (e) { /* history is best-effort */ }
+}
 
 function sendJson(res, code, obj) {
   res.writeHead(code, { "Content-Type": "application/json", "Cache-Control": "no-store" });
@@ -128,6 +159,12 @@ http.createServer((req, res) => {
       let obj;
       try { obj = JSON.parse(buf.toString("utf8")); }
       catch (e) { return sendJson(res, 400, { ok: false, error: "bad json" }); }
+      if (latestScene) {
+        const prevCount = Array.isArray(latestScene.elements) ? latestScene.elements.length : 0;
+        const nextCount = Array.isArray(obj.elements) ? obj.elements.length : 0;
+        if (nextCount < prevCount) saveSceneHistory("shrink");
+        else if (Date.now() - lastHistoryAt > HISTORY_INTERVAL_MS) saveSceneHistory("periodic");
+      }
       latestScene = obj;
       latestSceneAt = Date.now();
       if (obj.viewport) { latestViewport = obj.viewport; latestViewportAt = Date.now(); }

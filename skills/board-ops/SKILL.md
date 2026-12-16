@@ -73,6 +73,28 @@ read the board the same way; there is simply no request to clear.
 - Do not delete or overwrite the user's elements unless the user asks.
   The board is shared and may hold work from other conversations.
 
+## One board, one open page — and recovery
+
+The server keeps only the most recently reported scene, and every
+open copy of the page reports its own whole scene. If the user has
+the board open in several tabs or devices, an older copy can
+overwrite newer work, and the overwritten work then "disappears" on
+the next reload. Ask the user to keep a single page open per board.
+
+As a safety net, the server saves the outgoing scene under
+`history/` (next to `serve.js`) before a scene post replaces it with
+a smaller one, and periodically otherwise (newest 30 files kept). If
+work disappears:
+
+1. Look in `history/` for a snapshot from before the loss, or fetch
+   the current scene and compare element counts.
+2. Merge if needed: the current scene may hold newer elements (for
+   example the partner's own write-backs) that the snapshot lacks.
+   Elements have stable ids, so a union by id works.
+3. POST the recovered scene JSON to `/__wb/scene`, then ask the user
+   to reload the page. Make sure no other stale copy of the page is
+   still open, or it can overwrite the recovery again.
+
 ## If the board does not answer
 
 The server runs only while the user has started it (`start.cmd` /

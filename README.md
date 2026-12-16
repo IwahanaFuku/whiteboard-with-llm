@@ -121,6 +121,8 @@ Differences between environments are absorbed by skills (instruction sheets for 
 
 - In the default (`localhost`) setup, the board never leaves your PC.
 - LAN sharing and Tailscale are optional. If you enable them, read each skill's notes first. Never expose port 8787 directly to the internet.
+- **One board, one open page.** The server keeps only the most recently reported scene, and every open copy of the page reports its own whole scene. If the board is open in several tabs or devices at once, an older copy can overwrite newer work. Keep a single page open per board.
+- As a safety net, the server saves the outgoing scene under `history/` before it is replaced by a smaller one (and periodically otherwise; newest 30 kept). To recover, POST a history file back to `/__wb/scene` and reload the page — see `skills/board-ops/`.
 
 ## License
 
