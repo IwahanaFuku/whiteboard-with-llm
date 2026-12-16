@@ -91,9 +91,16 @@ work disappears:
 2. Merge if needed: the current scene may hold newer elements (for
    example the partner's own write-backs) that the snapshot lacks.
    Elements have stable ids, so a union by id works.
-3. POST the recovered scene JSON to `/__wb/scene`, then ask the user
-   to reload the page. Make sure no other stale copy of the page is
-   still open, or it can overwrite the recovery again.
+3. Deliver the recovered elements INTO the user's live page with an
+   `addElements` command (POST `/__wb/cmd`). That is the reliable
+   path: the page adds them to its own scene and reports them back.
+   Do NOT rely on POSTing the scene to `/__wb/scene` alone — that
+   only fixes the server's copy, and the open page, which never
+   received it, overwrites it again with its next report. (A scene
+   POST works only if the page reloads before its next report and
+   no other copy is open.) Note that `addElements` regenerates
+   element ids, so id-based de-duplication will not recognise the
+   restored elements afterwards.
 
 ## If the board does not answer
 
