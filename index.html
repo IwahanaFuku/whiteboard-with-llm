@@ -34,6 +34,13 @@
   #wb-look-more.wb-open .wb-tri-o { display: none; }
   @keyframes wb-look-menu-in { from { opacity: 0; transform: translateY(2px); } to { opacity: 1; transform: translateY(0); } }
   #wb-look-menu { animation: wb-look-menu-in 150ms ease-out; }
+  /* On narrow screens the board's own footer bar spans the full width
+     along the bottom edge, and the centred island would cover its
+     middle. Lift the island above the footer there. (The wrapper's
+     bottom is an inline style, hence the !important.) */
+  @media (max-width: 700px) {
+    #wb-look { bottom: 72px !important; }
+  }
   /* Tooltips in Excalidraw's own style (its .excalidraw-tooltip values:
      black pill, 13px medium text, 8px padding, 6px radius), fading and
      rising in after a short hover delay, like its toolbar tooltips. */
