@@ -18,10 +18,7 @@ This is not pasting a picture into a chat box. It is a small tool for looking at
 
 ## Requirements
 
-- **Node.js 18 or later**
-
-> If you work with AI, you will need Node.js sooner or later anyway — this is a good occasion to install it.
-> (Get it from https://nodejs.org)
+- **Node.js 18 or later** — https://nodejs.org
 
 > **If `node` is not found**: from an AI's session (an agent running over SSH or as another user), an installed `node` may not be visible on the PATH. In that case, unpack the official zip build (for example `node-vXX-win-x64.zip` on Windows) into any folder and call the `node.exe` (`node`) inside it by full path — it works the same. For normal use, please use the installer build.
 
@@ -132,4 +129,4 @@ Bundled libraries: Excalidraw (MIT), React / ReactDOM (MIT), MathJax (Apache-2.0
 
 ## Origin
 
-This tool was born during the development of Yorishiro, a body layer for LLMs (it started as the prototype for Issue #122). For joint work between you and your partner LLM.
+This tool was born during the development of Yorishiro, a body layer for LLMs. For joint work between you and your partner LLM.

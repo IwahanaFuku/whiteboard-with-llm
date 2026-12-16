@@ -18,10 +18,7 @@ A whiteboard that a human and an LLM share: the human draws, the LLM reads and w
 
 ## 必要なもの
 
-- **Node.js 18 以上**
-
-> AI を使うなら、Node.js はいつか必ず使うことになります。この機会に入れておきましょう。
-> （公式サイト https://nodejs.org からどうぞ）
+- **Node.js 18 以上** — https://nodejs.org
 
 > **Node が見つからないとき**：AI のセッション（SSH や別ユーザーで動くエージェント）からだと、インストール済みの `node` が PATH に見えないことがあります。その場合は公式サイトの zip 版（例：Windows なら `node-vXX-win-x64.zip`）を適当なフォルダに展開して、中の `node.exe`（`node`）をフルパスで叩けば同じように動きます。通常はインストーラー版を入れてください。
 
@@ -132,4 +129,4 @@ MIT License（`LICENSE` を参照）。
 
 ## 由来
 
-LLM のための身体レイヤー「ヨリシロ」の開発から生まれた道具です（Issue #122 の試作が元になっています）。あなたとパートナー LLM の共同作業にどうぞ。
+LLM のための身体レイヤー「ヨリシロ」の開発から生まれた道具です。あなたとパートナー LLM の共同作業にどうぞ。
