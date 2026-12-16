@@ -1,69 +1,71 @@
 # Whiteboard with LLM
 
-**人と LLM が、同じホワイトボードを読み書きする。**
-A whiteboard that a human and an LLM share: the human draws, the LLM reads and writes back — over plain HTTP or MCP.
+English | [日本語](README.ja.md)
 
-チャット欄に図を貼るのではなく、LLM と「同じ板を見る」ための小さな道具です。あなたがペンで描いたものを LLM が読み、LLM が書いた文字・数式・画像が同じ板の上に返ってきます。
+**A whiteboard that a human and an LLM read and write together.**
+The human draws, the LLM reads and writes back — over plain HTTP or MCP.
 
-## 特徴
+This is not pasting a picture into a chat box. It is a small tool for looking at *the same board* as your LLM: what you draw with a pen, the LLM reads; the text, formulas, and images the LLM writes come back onto the same board.
 
-- **双方向**：ページがシーンを自動でサーバーへ報告し、LLM の書き込みはコマンドキュー経由でページへ届きます。どちらから書いても同じ板です。
-- **表示範囲だけ読める**：LLM がボードを読む既定は「いまあなたが見ている範囲」だけ。全量を毎回読まないので、ボードが育っても軽いままです。
-- **依存ゼロ**：サーバーは Node.js の標準機能だけ。ページ側のライブラリ（Excalidraw / React / MathJax）も同梱しているので、CDN に繋がらない環境でも動きます。
-- **その場で永続化**：シーンはサーバーの隣に保存され、ページを開き直してもボードはそのままです。
-- **数式対応**：TeX を MathJax で描画して板に貼れます。
-- **「見て」ボタン**：ボード下部のボタンで、その場にいる LLM に「今見て」と頼めます。既定は表示範囲だけ、▽ボタンから「全体を見てもらう」も選べます。どちらも押したときだけの1回きり（ワンショット）で、モードは残りません。
+## Features
 
-## 必要なもの
+- **Bidirectional**: the page reports its scene to the server automatically, and the LLM's writes reach the page through a command queue. Whoever writes, it is the same board.
+- **Viewport-first reads**: by default the LLM reads only the region you are currently looking at, not the whole board every time — so reads stay light as the board grows.
+- **Zero dependencies**: the server uses only Node.js built-ins, and the page's libraries (Excalidraw / React / MathJax) are bundled, so it works with no CDN access.
+- **Persisted on the spot**: the scene is saved next to the server, so reopening the page brings the board back as it was.
+- **Formulas**: TeX is rendered with MathJax and pasted onto the board.
+- **A "look" button**: the button at the bottom of the board lets you ask the LLM that is with you to look *now*. The default is the current viewport; the ▽ menu also offers a one-shot look at the whole board. Both fire only when pressed — no mode is left on.
 
-- **Node.js 18 以上**
+## Requirements
 
-> AI を使うなら、Node.js はいつか必ず使うことになります。この機会に入れておきましょう。
-> （公式サイト https://nodejs.org からどうぞ）
+- **Node.js 18 or later**
 
-> **Node が見つからないとき**：AI のセッション（SSH や別ユーザーで動くエージェント）からだと、インストール済みの `node` が PATH に見えないことがあります。その場合は公式サイトの zip 版（例：Windows なら `node-vXX-win-x64.zip`）を適当なフォルダに展開して、中の `node.exe`（`node`）をフルパスで叩けば同じように動きます。通常はインストーラー版を入れてください。
+> If you work with AI, you will need Node.js sooner or later anyway — this is a good occasion to install it.
+> (Get it from https://nodejs.org)
 
-## クイックスタート
+> **If `node` is not found**: from an AI's session (an agent running over SSH or as another user), an installed `node` may not be visible on the PATH. In that case, unpack the official zip build (for example `node-vXX-win-x64.zip` on Windows) into any folder and call the `node.exe` (`node`) inside it by full path — it works the same. For normal use, please use the installer build.
 
-Windows：
+## Quick start
+
+Windows:
 
 ```
-start.cmd をダブルクリック
+Double-click start.cmd
 ```
 
-macOS / Linux：
+macOS / Linux:
 
 ```
 ./start.sh
 ```
 
-サーバーが起動して、ブラウザで `http://localhost:8787/` が開きます。止めるときはサーバーのウィンドウ（コンソール）を閉じてください。
+The server starts and `http://localhost:8787/` opens in your browser. To stop it, close the server's console window.
 
-手で起動する場合：
+Manual start:
 
 ```
 node serve.js        # http://localhost:8787/
 ```
 
-起動もブラウザ開きもコマンドになっているので、**あなたの AI に叩いてもらっても大丈夫です**。
+Starting the server and opening the browser are both just commands, so **you can have your AI run them for you**.
 
-> **AI に起動してもらう場合**：`serve.js` は**絶対パス**で指定して叩いてもらってください（例：`node C:\path\to\whiteboard-with-llm\serve.js`）。相対パス指定だと、環境によっては起動したつもりで静かに失敗することがあります。
+> **When your AI starts it**: have it call `serve.js` by **absolute path** (for example `node C:\path\to\whiteboard-with-llm\serve.js`). With a relative path, the launch can silently fail depending on the environment.
 
-## トラブルシューティング
+## Troubleshooting
 
-### ポート 8787 が使用中と言われる／開いたら前のボードが出る
+### "Port 8787 is already in use" / an old board shows up
 
-前に起動したサーバーが残っていると、新しいサーバーは起動できません（`EADDRINUSE` エラー）。
+If a previously started server is still running, a new one cannot start (`EADDRINUSE`).
 
-- **見分け方**：ブラウザや `curl` で `http://localhost:8787/__wb/status` にアクセスして応答が返れば、どれかのサーバーが既に動いています。
-- **止め方**：前のサーバーのコンソール（ウィンドウ）を閉じるのが確実です。PID から止める場合は、Windows は `netstat -ano | findstr :8787` で PID を調べて `taskkill /PID <PID> /F`、macOS / Linux は `lsof -i :8787` で調べて `kill <PID>`。
-- **別のポートで開く**：`node serve.js 8899` のように引数でポートを変えられます。その場合は開く URL のポートと、MCP 側の `WB_BASE_URL` も合わせて変えてください。
+- **How to tell**: open `http://localhost:8787/__wb/status` in a browser or with `curl`. If it responds, some server is already running.
+- **How to stop it**: closing the old server's console window is the reliable way. To stop it by PID: on Windows, find the PID with `netstat -ano | findstr :8787` and run `taskkill /PID <PID> /F`; on macOS / Linux, find it with `lsof -i :8787` and run `kill <PID>`.
+- **Use another port**: pass a port as an argument, e.g. `node serve.js 8899`. In that case, also change the port in the URL you open and in the MCP side's `WB_BASE_URL`.
 
-## LLM のつなぎ方
+## Connecting an LLM
 
-### MCP（推奨）
+### MCP (recommended)
 
-依存ゼロの MCP ラッパー（`mcp/wb-mcp.js`）を同梱しています。MCP 対応クライアントの設定に足してください：
+A zero-dependency MCP wrapper (`mcp/wb-mcp.js`) is included. Add it to your MCP client's configuration:
 
 ```json
 {
@@ -76,58 +78,58 @@ node serve.js        # http://localhost:8787/
 }
 ```
 
-> `args` のパスは例です。**あなたの clone 先のパスに書き換えてください**。MCP クライアントからは絶対パスで指定するのが確実です。
+> The path in `args` is an example. **Rewrite it to your own clone's path.** An absolute path is the reliable choice for MCP clients.
 
-使えるツール：
+Available tools:
 
-| ツール | 役割 |
+| Tool | What it does |
 |---|---|
-| `board_status` | 要素数・表示範囲などの状態確認（未処理の「見て」リクエスト `lookRequest` も含む） |
-| `board_get_scene` | ボードを読む（既定は表示範囲のみ、`scope: "full"` で全体）。「見て」リクエストは、読んだ範囲と合えば自動で消える |
-| `board_clear_look_request` | 「見て」リクエストを読まずに消す |
-| `board_add_text` | テキストを書く |
-| `board_add_formula` | TeX 数式を貼る |
-| `board_add_elements` | 図形などの要素を足す |
-| `board_delete_elements` | 要素を消す |
-| `board_add_image` | 画像（base64）を貼る |
-| `board_export_png` | ボード全体を PNG で受け取る（LLM が「見る」用） |
+| `board_status` | Board state: element count, viewport, and any pending look request (`lookRequest`) |
+| `board_get_scene` | Read the board (default: viewport only; `scope: "full"` for everything). A look request is cleared automatically when the read covers it |
+| `board_clear_look_request` | Clear a look request without reading |
+| `board_add_text` | Write text |
+| `board_add_formula` | Paste a TeX formula |
+| `board_add_elements` | Add shapes and other elements |
+| `board_delete_elements` | Delete elements |
+| `board_add_image` | Paste an image (base64) |
+| `board_export_png` | Get the whole board as a PNG (for the LLM to "see") |
 
-LLM があなたの PC の `localhost` に届かない環境（クラウド VM で動いている等）では、環境変数 `WB_BASE_URL` にボード PC のアドレスを指定してください。手順はスキル `skills/tailscale-connect/` にあります。
+If your LLM cannot reach your PC's `localhost` (for example, it runs in a cloud VM), set the environment variable `WB_BASE_URL` to the board PC's address. The procedure is in the skill at `skills/tailscale-connect/`.
 
 ### HTTP API
 
-中身はただの HTTP です。MCP を使わない環境ではこちらを直接どうぞ：
+Underneath, it is plain HTTP. If your environment does not use MCP, call this directly:
 
-| 経路 | 役割 |
+| Route | What it does |
 |---|---|
-| `GET /__wb/status` | 状態（要素数・表示範囲・キュー数・未処理の「見て」リクエスト） |
-| `GET /__wb/scene` | シーン全体 |
-| `GET /__wb/scene?scope=viewport` | 表示範囲の要素だけ |
-| `POST /__wb/cmd` | コマンド投入（`addText` / `addFormula` / `addElements` / `addImage` / `deleteElements` / `exportPng` / `reportScene`） |
-| `GET /__wb/cmd-result` | コマンドの実行報告 |
-| `POST /__wb/image` | 画像アップロード（PNG/JPEG のバイト列） |
-| `GET /__wb/png` | 最新の書き出し PNG |
-| `POST /__wb/look` | 「見て」リクエスト（`{scope: "viewport" \| "full"}`、最新1件だけ保持） |
-| `POST /__wb/look-clear` | 「見て」リクエストの消去（`{id}` を付けると、そのリクエストと一致したときだけ消える） |
+| `GET /__wb/status` | State (element count, viewport, queue size, pending look request) |
+| `GET /__wb/scene` | The whole scene |
+| `GET /__wb/scene?scope=viewport` | Only the elements in the current viewport |
+| `POST /__wb/cmd` | Enqueue a command (`addText` / `addFormula` / `addElements` / `addImage` / `deleteElements` / `exportPng` / `reportScene`) |
+| `GET /__wb/cmd-result` | Command execution reports |
+| `POST /__wb/image` | Upload an image (raw PNG/JPEG bytes) |
+| `GET /__wb/png` | The latest exported PNG |
+| `POST /__wb/look` | A look request (`{scope: "viewport" \| "full"}`; only the latest one is kept) |
+| `POST /__wb/look-clear` | Clear the look request (with `{id}`, clears only if it matches that request) |
 
-## スキル
+## Skills
 
-環境ごとの差は、スキル（AI 向けの手順書）で吸収する設計です。
+Differences between environments are absorbed by skills (instruction sheets for AI agents):
 
-- `skills/tailscale-connect/` — LLM が PC の localhost に届かないとき、Tailscale で繋ぐ手順
-- `skills/lan-sharing/` — タブレット等から同じ LAN で開くための任意手順（ファイアウォール設定）。既定は PC 内だけです
+- `skills/tailscale-connect/` — how to connect over Tailscale when the LLM cannot reach the PC's localhost
+- `skills/lan-sharing/` — optional steps to open the board on your LAN (e.g. for a tablet), including the firewall rule. The default is same-PC only
 
-## 注意
+## Notes
 
-- 既定の使い方（`localhost`）では、ボードはあなたの PC の外に出ません。
-- LAN 公開や Tailscale は任意です。有効化する場合は各スキルの注意書きを読んでください。ポート 8787 をインターネットへ直接公開しないでください。
+- In the default (`localhost`) setup, the board never leaves your PC.
+- LAN sharing and Tailscale are optional. If you enable them, read each skill's notes first. Never expose port 8787 directly to the internet.
 
-## ライセンス
+## License
 
-MIT License（`LICENSE` を参照）。
+MIT License (see `LICENSE`).
 
-同梱ライブラリ：Excalidraw（MIT）、React / ReactDOM（MIT）、MathJax（Apache-2.0）。いずれも各プロジェクトのライセンスに従います。
+Bundled libraries: Excalidraw (MIT), React / ReactDOM (MIT), MathJax (Apache-2.0). Each follows its own project's license.
 
-## 由来
+## Origin
 
-LLM のための身体レイヤー「ヨリシロ」の開発から生まれた道具です（Issue #122 の試作が元になっています）。あなたとパートナー LLM の共同作業にどうぞ。
+This tool was born during the development of Yorishiro, a body layer for LLMs (it started as the prototype for Issue #122). For joint work between you and your partner LLM.
